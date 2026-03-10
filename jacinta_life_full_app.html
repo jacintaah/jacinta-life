@@ -1,0 +1,850 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jacinta Life</title>
+  <style>
+    :root{
+      --bg:#f6f7fb;
+      --card:#ffffff;
+      --text:#1f2937;
+      --muted:#6b7280;
+      --line:#e5e7eb;
+      --accent:#5563de;
+      --accent2:#eef2ff;
+      --ok:#0f9d58;
+      --warn:#b45309;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+      background:var(--bg);
+      color:var(--text);
+    }
+    header{
+      position:sticky; top:0; z-index:5;
+      background:rgba(255,255,255,.92);
+      backdrop-filter: blur(8px);
+      border-bottom:1px solid var(--line);
+      padding:16px;
+    }
+    header h1{margin:0;font-size:22px}
+    header p{margin:4px 0 0;color:var(--muted);font-size:13px}
+    nav{
+      display:flex; gap:8px; overflow:auto; padding:12px 16px 0;
+      background:rgba(255,255,255,.92);
+      backdrop-filter: blur(8px);
+      position:sticky; top:73px; z-index:4;
+      border-bottom:1px solid var(--line);
+    }
+    nav button{
+      border:none; background:#fff; border:1px solid var(--line);
+      padding:10px 12px; border-radius:999px; white-space:nowrap; cursor:pointer;
+      color:var(--text);
+    }
+    nav button.active{background:var(--accent); color:#fff; border-color:var(--accent)}
+    main{padding:16px; max-width:1100px; margin:0 auto}
+    .tab{display:none}
+    .tab.active{display:block}
+    .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px}
+    .card{
+      background:var(--card); border:1px solid var(--line);
+      border-radius:16px; padding:16px; box-shadow:0 1px 3px rgba(0,0,0,.04);
+      margin-bottom:14px;
+    }
+    .card h2,.card h3{margin:0 0 10px}
+    .muted{color:var(--muted)}
+    .pill{
+      display:inline-block; padding:5px 10px; border-radius:999px;
+      background:var(--accent2); color:var(--accent); font-size:12px; margin-right:6px;
+    }
+    .stat{font-size:28px; font-weight:700; margin:8px 0 2px}
+    .label{font-size:12px; color:var(--muted)}
+    form .row{display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px}
+    input, textarea, select{
+      width:100%; padding:11px 12px; border:1px solid var(--line);
+      border-radius:12px; background:#fff; font:inherit; color:var(--text);
+    }
+    textarea{min-height:86px; resize:vertical}
+    .btn{
+      border:none; background:var(--accent); color:#fff;
+      padding:11px 14px; border-radius:12px; cursor:pointer; font-weight:600;
+    }
+    .btn.secondary{
+      background:#fff; color:var(--text); border:1px solid var(--line);
+    }
+    .btn.small{padding:7px 10px; font-size:12px}
+    .list{display:flex; flex-direction:column; gap:10px}
+    .item{
+      border:1px solid var(--line); border-radius:14px; padding:12px; background:#fff;
+    }
+    .item-top{display:flex; justify-content:space-between; gap:10px; align-items:flex-start}
+    .item-title{font-weight:700}
+    .actions{display:flex; gap:8px; flex-wrap:wrap}
+    .kpi{display:flex; justify-content:space-between; align-items:end}
+    .money.pos{color:var(--ok)}
+    .money.neg{color:#b91c1c}
+    .section-title{margin:18px 0 10px; font-size:18px}
+    .helper{font-size:12px; color:var(--muted); margin-top:6px}
+    .empty{color:var(--muted); font-style:italic}
+    .two-col{display:grid; grid-template-columns:1.3fr .9fr; gap:14px}
+    @media (max-width: 900px){ .two-col{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Jacinta Life</h1>
+    <p>Personal dashboard for travel, surgery prep, finances, leave, documents and tasks.</p>
+  </header>
+
+  <nav id="nav"></nav>
+
+  <main>
+    <section id="home" class="tab active"></section>
+    <section id="travel" class="tab"></section>
+    <section id="surgery" class="tab"></section>
+    <section id="finance" class="tab"></section>
+    <section id="leave" class="tab"></section>
+    <section id="documents" class="tab"></section>
+    <section id="tasks" class="tab"></section>
+    <section id="config" class="tab"></section>
+  </main>
+
+<script>
+const tabs = [
+  ["home","Home"],
+  ["travel","Upcoming Travels"],
+  ["surgery","Surgery"],
+  ["finance","Finance"],
+  ["leave","Leave"],
+  ["documents","Documents"],
+  ["tasks","Tasks"],
+  ["config","Config"]
+];
+
+const defaultData = {
+  config: {
+    appName: "Jacinta Life",
+    currency: "AUD",
+    nextPayDate: "",
+    showTravelOnHome: true,
+    showSurgeryOnHome: true,
+    showFinanceOnHome: true,
+    showLeaveOnHome: true,
+    taskFilter: "All",
+    travelStatusFilter: "All"
+  },
+  trips: [],
+  surgery: { tasks: [], docs: [], notes: "", surgeryDate: "" },
+  finance: { entries: [] },
+  leave: { annualHours: "", personalHours: "", notes: "" },
+  docs: [],
+  tasks: []
+};
+
+function load(){
+  const raw = localStorage.getItem("jacintaLifeData");
+  if(!raw) return structuredClone(defaultData);
+  try{
+    return Object.assign(structuredClone(defaultData), JSON.parse(raw));
+  }catch(e){
+    return structuredClone(defaultData);
+  }
+}
+let db = load();
+
+function save(){
+  localStorage.setItem("jacintaLifeData", JSON.stringify(db));
+  renderAll();
+}
+
+function fmtMoney(n){
+  if(n === "" || n === null || n === undefined || isNaN(Number(n))) return "—";
+  return new Intl.NumberFormat(undefined,{style:"currency", currency: db.config.currency || "AUD", maximumFractionDigits:2}).format(Number(n));
+}
+function daysUntil(dateStr){
+  if(!dateStr) return null;
+  const today = new Date(); today.setHours(0,0,0,0);
+  const d = new Date(dateStr); d.setHours(0,0,0,0);
+  return Math.ceil((d - today)/(1000*60*60*24));
+}
+function dateText(dateStr){
+  if(!dateStr) return "—";
+  const d = new Date(dateStr);
+  return d.toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"});
+}
+function escapeHtml(s){
+  return String(s ?? "").replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+function uid(){ return Math.random().toString(36).slice(2,10); }
+
+function currentFortnight(){
+  const entries = db.finance.entries || [];
+  const dates = entries.map(e => e.date).filter(Boolean).sort();
+  const end = new Date();
+  const start = new Date(); start.setDate(end.getDate()-13);
+  return entries.filter(e => e.date && new Date(e.date) >= start && new Date(e.date) <= end);
+}
+function financeSummary(){
+  const entries = currentFortnight();
+  let income = 0, expenses = 0, savings = 0;
+  entries.forEach(e=>{
+    const amount = Number(e.amount||0);
+    if(e.type === "Income") income += amount;
+    if(e.type === "Expense") expenses += amount;
+    if(e.type === "Saving") savings += amount;
+  });
+  return { income, expenses, savings, remaining: income - expenses - savings };
+}
+function nextTrip(){
+  const upcoming = db.trips
+    .filter(t => t.startDate)
+    .sort((a,b)=> new Date(a.startDate)-new Date(b.startDate))
+    .filter(t => daysUntil(t.startDate) !== null);
+  return upcoming[0] || null;
+}
+function payCycleRemainingForTrip(trip){
+  const d = daysUntil(trip.startDate);
+  if(d === null) return null;
+  return Math.max(0, Math.ceil(d/14));
+}
+
+function buildNav(){
+  const nav = document.getElementById("nav");
+  nav.innerHTML = "";
+  tabs.forEach(([id,label], idx)=>{
+    const b = document.createElement("button");
+    b.textContent = label;
+    if(idx === 0) b.classList.add("active");
+    b.onclick = ()=> {
+      document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));
+      b.classList.add("active");
+      document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+      document.getElementById(id).classList.add("active");
+    };
+    nav.appendChild(b);
+  });
+}
+
+function renderHome(){
+  const el = document.getElementById("home");
+  const sum = financeSummary();
+  const trip = nextTrip();
+  const payDays = daysUntil(db.config.nextPayDate);
+  const surgDays = daysUntil(db.surgery.surgeryDate);
+  const annual = db.leave.annualHours || "—";
+
+  const taskFilter = db.config.taskFilter || "All";
+  const tasks = db.tasks.filter(t => taskFilter === "All" ? true : t.category === taskFilter);
+  const openTasks = tasks.filter(t => t.status !== "Done").slice(0,6);
+
+  el.innerHTML = `
+    <div class="grid">
+      <div class="card">
+        <div class="label">Next Pay</div>
+        <div class="stat">${payDays === null ? "Not set" : payDays + " days"}</div>
+        <div class="muted">${db.config.nextPayDate ? "Pay date: " + dateText(db.config.nextPayDate) : "Set this in Config"}</div>
+      </div>
+      <div class="card">
+        <div class="label">Fortnight Remaining</div>
+        <div class="stat ${sum.remaining >= 0 ? "money pos" : "money neg"}">${fmtMoney(sum.remaining)}</div>
+        <div class="muted">Income ${fmtMoney(sum.income)} · Expenses ${fmtMoney(sum.expenses)} · Savings ${fmtMoney(sum.savings)}</div>
+      </div>
+      <div class="card">
+        <div class="label">Next Trip</div>
+        <div class="stat">${trip ? (daysUntil(trip.startDate) + " days") : "None"}</div>
+        <div class="muted">${trip ? escapeHtml(trip.name) + " · " + dateText(trip.startDate) : "Add a trip in Upcoming Travels"}</div>
+      </div>
+      <div class="card">
+        <div class="label">Upcoming Surgery</div>
+        <div class="stat">${surgDays === null ? "Not set" : surgDays + " days"}</div>
+        <div class="muted">${db.surgery.surgeryDate ? dateText(db.surgery.surgeryDate) : "Set date in Surgery tab"}</div>
+      </div>
+      <div class="card">
+        <div class="label">Annual Leave</div>
+        <div class="stat">${annual}</div>
+        <div class="muted">Hours currently available</div>
+      </div>
+      <div class="card">
+        <div class="label">Open Tasks</div>
+        <div class="stat">${openTasks.length}</div>
+        <div class="muted">Filtered by: ${escapeHtml(taskFilter)}</div>
+      </div>
+    </div>
+
+    ${(db.config.showTravelOnHome && trip) ? `
+    <div class="card">
+      <h3>Travel Saving Snapshot</h3>
+      <div class="kpi">
+        <div>
+          <div class="item-title">${escapeHtml(trip.name)}</div>
+          <div class="muted">${dateText(trip.startDate)} to ${dateText(trip.endDate)}</div>
+        </div>
+        <span class="pill">${daysUntil(trip.startDate)} days to go</span>
+      </div>
+      <div class="grid" style="margin-top:12px">
+        <div><div class="label">Budget</div><div class="item-title">${fmtMoney(trip.budget)}</div></div>
+        <div><div class="label">Saved</div><div class="item-title">${fmtMoney(trip.saved)}</div></div>
+        <div><div class="label">Remaining to save</div><div class="item-title">${fmtMoney((Number(trip.budget||0)-Number(trip.saved||0)))}</div></div>
+        <div><div class="label">Per pay cycle</div><div class="item-title">${fmtMoney((payCycleRemainingForTrip(trip) || 0) > 0 ? ((Number(trip.budget||0)-Number(trip.saved||0))/payCycleRemainingForTrip(trip)) : 0)}</div></div>
+      </div>
+    </div>` : ""}
+
+    <div class="card">
+      <h3>Today / Next Actions</h3>
+      <div class="list">
+        ${openTasks.length ? openTasks.map(t => `
+          <div class="item">
+            <div class="item-top">
+              <div>
+                <div class="item-title">${escapeHtml(t.title)}</div>
+                <div class="muted">${escapeHtml(t.category)}${t.dueDate ? " · due " + dateText(t.dueDate) : ""}</div>
+              </div>
+              <span class="pill">${escapeHtml(t.status)}</span>
+            </div>
+          </div>
+        `).join("") : `<div class="empty">No open tasks yet.</div>`}
+      </div>
+    </div>
+  `;
+}
+
+function renderTravel(){
+  const el = document.getElementById("travel");
+  const trips = [...db.trips].sort((a,b)=> (a.startDate||"").localeCompare(b.startDate||""));
+  const filter = db.config.travelStatusFilter || "All";
+  const filtered = trips.filter(t=>{
+    const d = daysUntil(t.startDate);
+    const status = d === null ? "Planned" : (d < 0 ? "Past" : "Upcoming");
+    return filter === "All" ? true : status === filter;
+  });
+
+  el.innerHTML = `
+    <div class="two-col">
+      <div class="card">
+        <h2>Add Trip</h2>
+        <form id="tripForm">
+          <div class="row">
+            <div><label>Trip name</label><input name="name" required></div>
+            <div><label>Destination(s)</label><input name="destinations"></div>
+          </div>
+          <div class="row">
+            <div><label>Start date</label><input type="date" name="startDate"></div>
+            <div><label>End date</label><input type="date" name="endDate"></div>
+          </div>
+          <div class="row">
+            <div><label>Budget</label><input type="number" step="0.01" name="budget"></div>
+            <div><label>Saved so far</label><input type="number" step="0.01" name="saved"></div>
+          </div>
+          <div class="row">
+            <div><label>Hotels</label><input name="hotels"></div>
+            <div><label>Must do's</label><input name="mustdos"></div>
+          </div>
+          <label>Notes / reservations / route plan</label>
+          <textarea name="notes"></textarea>
+          <button class="btn" type="submit">Save trip</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Travel Planner Help</h2>
+        <p class="muted">Use each trip to store destinations, dates, budget, hotel info, must-do items and planning notes.</p>
+        <div class="helper">Config filter currently set to: <strong>${escapeHtml(filter)}</strong></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Trips</h3>
+      <div class="list">
+        ${filtered.length ? filtered.map(t=>{
+          const remaining = Number(t.budget||0)-Number(t.saved||0);
+          const pays = payCycleRemainingForTrip(t);
+          const perPay = pays ? remaining / pays : remaining;
+          const status = (()=>{ const d=daysUntil(t.startDate); return d===null?"Planned":(d<0?"Past":"Upcoming"); })();
+          return `
+            <div class="item">
+              <div class="item-top">
+                <div>
+                  <div class="item-title">${escapeHtml(t.name)}</div>
+                  <div class="muted">${escapeHtml(t.destinations||"")} ${t.startDate ? "· " + dateText(t.startDate) : ""} ${t.endDate ? "to " + dateText(t.endDate) : ""}</div>
+                </div>
+                <div class="actions">
+                  <span class="pill">${status}</span>
+                  <button class="btn secondary small" onclick="deleteTrip('${t.id}')">Delete</button>
+                </div>
+              </div>
+              <div class="grid" style="margin-top:10px">
+                <div><div class="label">Budget</div><div class="item-title">${fmtMoney(t.budget)}</div></div>
+                <div><div class="label">Saved</div><div class="item-title">${fmtMoney(t.saved)}</div></div>
+                <div><div class="label">Still needed</div><div class="item-title">${fmtMoney(remaining)}</div></div>
+                <div><div class="label">Need per pay</div><div class="item-title">${fmtMoney(perPay)}</div></div>
+              </div>
+              <div class="helper">${t.hotels ? "Hotels: " + escapeHtml(t.hotels) + " · " : ""}${t.mustdos ? "Must do's: " + escapeHtml(t.mustdos) : ""}</div>
+              ${t.notes ? `<div class="helper" style="margin-top:8px">${escapeHtml(t.notes)}</div>` : ""}
+            </div>
+          `;
+        }).join("") : `<div class="empty">No trips added yet.</div>`}
+      </div>
+    </div>
+  `;
+  document.getElementById("tripForm").onsubmit = (e)=>{
+    e.preventDefault();
+    const f = new FormData(e.target);
+    db.trips.unshift({
+      id: uid(),
+      name: f.get("name"),
+      destinations: f.get("destinations"),
+      startDate: f.get("startDate"),
+      endDate: f.get("endDate"),
+      budget: f.get("budget"),
+      saved: f.get("saved"),
+      hotels: f.get("hotels"),
+      mustdos: f.get("mustdos"),
+      notes: f.get("notes")
+    });
+    e.target.reset();
+    save();
+  }
+}
+function deleteTrip(id){
+  db.trips = db.trips.filter(x=>x.id!==id);
+  save();
+}
+
+function renderSurgery(){
+  const el = document.getElementById("surgery");
+  el.innerHTML = `
+    <div class="two-col">
+      <div class="card">
+        <h2>Upcoming Surgery</h2>
+        <div class="row">
+          <div><label>Surgery date</label><input id="surgeryDate" type="date" value="${escapeHtml(db.surgery.surgeryDate||"")}"></div>
+        </div>
+        <label>General notes</label>
+        <textarea id="surgeryNotes">${escapeHtml(db.surgery.notes||"")}</textarea>
+        <button class="btn" onclick="saveSurgeryMeta()">Save surgery details</button>
+      </div>
+      <div class="card">
+        <h2>Countdown</h2>
+        <div class="stat">${db.surgery.surgeryDate ? daysUntil(db.surgery.surgeryDate) + " days" : "Not set"}</div>
+        <div class="muted">${db.surgery.surgeryDate ? dateText(db.surgery.surgeryDate) : "Add your surgery date above"}</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Add Surgery To-Do</h3>
+        <form id="surgTaskForm">
+          <input name="title" placeholder="e.g. organise transport home" required>
+          <button class="btn" type="submit">Add task</button>
+        </form>
+        <div class="list" style="margin-top:12px">
+          ${db.surgery.tasks.length ? db.surgery.tasks.map(t=>`
+            <div class="item">
+              <div class="item-top">
+                <div class="item-title">${escapeHtml(t.title)}</div>
+                <div class="actions">
+                  <button class="btn secondary small" onclick="toggleSurgTask('${t.id}')">${t.done ? "Mark open" : "Mark done"}</button>
+                  <button class="btn secondary small" onclick="deleteSurgTask('${t.id}')">Delete</button>
+                </div>
+              </div>
+              <div class="muted">${t.done ? "Done" : "Open"}</div>
+            </div>
+          `).join("") : `<div class="empty">No surgery tasks added yet.</div>`}
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Add Surgery Document Reference</h3>
+        <form id="surgDocForm">
+          <input name="name" placeholder="Document name" required>
+          <input name="location" placeholder="Where it's stored / file name / folder">
+          <textarea name="notes" placeholder="Notes"></textarea>
+          <button class="btn" type="submit">Add document reference</button>
+        </form>
+        <div class="list" style="margin-top:12px">
+          ${db.surgery.docs.length ? db.surgery.docs.map(d=>`
+            <div class="item">
+              <div class="item-top">
+                <div>
+                  <div class="item-title">${escapeHtml(d.name)}</div>
+                  <div class="muted">${escapeHtml(d.location||"")}</div>
+                </div>
+                <button class="btn secondary small" onclick="deleteSurgDoc('${d.id}')">Delete</button>
+              </div>
+              ${d.notes ? `<div class="helper">${escapeHtml(d.notes)}</div>` : ""}
+            </div>
+          `).join("") : `<div class="empty">No surgery document references yet.</div>`}
+        </div>
+      </div>
+    </div>
+  `;
+  document.getElementById("surgTaskForm").onsubmit = (e)=>{
+    e.preventDefault();
+    const f = new FormData(e.target);
+    db.surgery.tasks.unshift({id:uid(), title:f.get("title"), done:false});
+    e.target.reset(); save();
+  };
+  document.getElementById("surgDocForm").onsubmit = (e)=>{
+    e.preventDefault();
+    const f = new FormData(e.target);
+    db.surgery.docs.unshift({id:uid(), name:f.get("name"), location:f.get("location"), notes:f.get("notes")});
+    e.target.reset(); save();
+  };
+}
+function saveSurgeryMeta(){
+  db.surgery.surgeryDate = document.getElementById("surgeryDate").value;
+  db.surgery.notes = document.getElementById("surgeryNotes").value;
+  save();
+}
+function toggleSurgTask(id){ const t=db.surgery.tasks.find(x=>x.id===id); if(t){t.done=!t.done; save();}}
+function deleteSurgTask(id){ db.surgery.tasks = db.surgery.tasks.filter(x=>x.id!==id); save(); }
+function deleteSurgDoc(id){ db.surgery.docs = db.surgery.docs.filter(x=>x.id!==id); save(); }
+
+function renderFinance(){
+  const el = document.getElementById("finance");
+  const sum = financeSummary();
+  const entries = [...db.finance.entries].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+  el.innerHTML = `
+    <div class="grid">
+      <div class="card"><div class="label">Fortnight Income</div><div class="stat money pos">${fmtMoney(sum.income)}</div></div>
+      <div class="card"><div class="label">Fortnight Expenses</div><div class="stat money neg">${fmtMoney(sum.expenses)}</div></div>
+      <div class="card"><div class="label">Fortnight Savings</div><div class="stat">${fmtMoney(sum.savings)}</div></div>
+      <div class="card"><div class="label">Remaining</div><div class="stat ${sum.remaining >= 0 ? "money pos":"money neg"}">${fmtMoney(sum.remaining)}</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Add Finance Entry</h2>
+      <form id="financeForm">
+        <div class="row">
+          <div><label>Date</label><input type="date" name="date" required></div>
+          <div><label>Type</label>
+            <select name="type">
+              <option>Income</option>
+              <option>Expense</option>
+              <option>Saving</option>
+            </select>
+          </div>
+          <div><label>Category</label><input name="category" placeholder="Salary, groceries, travel, shopping"></div>
+          <div><label>Amount</label><input type="number" step="0.01" name="amount" required></div>
+        </div>
+        <label>Notes</label>
+        <input name="notes" placeholder="Optional note">
+        <button class="btn" type="submit">Save entry</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3>Entries</h3>
+      <div class="list">
+        ${entries.length ? entries.map(e=>`
+          <div class="item">
+            <div class="item-top">
+              <div>
+                <div class="item-title">${escapeHtml(e.category || e.type)}</div>
+                <div class="muted">${dateText(e.date)} · ${escapeHtml(e.type)}${e.notes ? " · " + escapeHtml(e.notes) : ""}</div>
+              </div>
+              <div class="actions">
+                <div class="item-title ${e.type==="Income" ? "money pos" : e.type==="Expense" ? "money neg" : ""}">${fmtMoney(e.amount)}</div>
+                <button class="btn secondary small" onclick="deleteFinance('${e.id}')">Delete</button>
+              </div>
+            </div>
+          </div>
+        `).join("") : `<div class="empty">No finance entries yet.</div>`}
+      </div>
+    </div>
+  `;
+  document.getElementById("financeForm").onsubmit = (e)=>{
+    e.preventDefault();
+    const f = new FormData(e.target);
+    db.finance.entries.unshift({
+      id: uid(),
+      date: f.get("date"),
+      type: f.get("type"),
+      category: f.get("category"),
+      amount: f.get("amount"),
+      notes: f.get("notes")
+    });
+    e.target.reset();
+    save();
+  }
+}
+function deleteFinance(id){ db.finance.entries = db.finance.entries.filter(x=>x.id!==id); save(); }
+
+function renderLeave(){
+  const el = document.getElementById("leave");
+  el.innerHTML = `
+    <div class="card">
+      <h2>Leave Tracker</h2>
+      <div class="row">
+        <div><label>Annual leave hours</label><input id="annualHours" type="number" step="0.1" value="${escapeHtml(db.leave.annualHours||"")}"></div>
+        <div><label>Personal leave hours</label><input id="personalHours" type="number" step="0.1" value="${escapeHtml(db.leave.personalHours||"")}"></div>
+      </div>
+      <label>Notes</label>
+      <textarea id="leaveNotes">${escapeHtml(db.leave.notes||"")}</textarea>
+      <button class="btn" onclick="saveLeave()">Save leave details</button>
+    </div>
+  `;
+}
+function saveLeave(){
+  db.leave.annualHours = document.getElementById("annualHours").value;
+  db.leave.personalHours = document.getElementById("personalHours").value;
+  db.leave.notes = document.getElementById("leaveNotes").value;
+  save();
+}
+
+function renderDocuments(){
+  const el = document.getElementById("documents");
+  el.innerHTML = `
+    <div class="card">
+      <h2>Add Document Reference</h2>
+      <form id="docForm">
+        <div class="row">
+          <div><label>Folder</label>
+            <select name="folder">
+              <option>Travel</option>
+              <option>Surgery</option>
+              <option>Personal</option>
+              <option>Finance</option>
+              <option>Leave</option>
+            </select>
+          </div>
+          <div><label>Document name</label><input name="name" required></div>
+        </div>
+        <input name="location" placeholder="Where it's stored / file name / cloud folder">
+        <textarea name="notes" placeholder="Notes"></textarea>
+        <button class="btn" type="submit">Save document reference</button>
+      </form>
+    </div>
+    <div class="card">
+      <h3>Document Index</h3>
+      <div class="list">
+        ${db.docs.length ? db.docs.map(d=>`
+          <div class="item">
+            <div class="item-top">
+              <div>
+                <div class="item-title">${escapeHtml(d.name)}</div>
+                <div class="muted">${escapeHtml(d.folder)} · ${escapeHtml(d.location||"")}</div>
+              </div>
+              <button class="btn secondary small" onclick="deleteDoc('${d.id}')">Delete</button>
+            </div>
+            ${d.notes ? `<div class="helper">${escapeHtml(d.notes)}</div>` : ""}
+          </div>
+        `).join("") : `<div class="empty">No document references yet.</div>`}
+      </div>
+    </div>
+  `;
+  document.getElementById("docForm").onsubmit = (e)=>{
+    e.preventDefault();
+    const f = new FormData(e.target);
+    db.docs.unshift({id:uid(), folder:f.get("folder"), name:f.get("name"), location:f.get("location"), notes:f.get("notes")});
+    e.target.reset(); save();
+  };
+}
+function deleteDoc(id){ db.docs = db.docs.filter(x=>x.id!==id); save(); }
+
+function renderTasks(){
+  const el = document.getElementById("tasks");
+  el.innerHTML = `
+    <div class="card">
+      <h2>Add Task</h2>
+      <form id="taskForm">
+        <div class="row">
+          <div><label>Task</label><input name="title" required></div>
+          <div><label>Category</label>
+            <select name="category">
+              <option>Personal</option>
+              <option>Travel</option>
+              <option>Surgery</option>
+              <option>Finance</option>
+              <option>Errands</option>
+              <option>Home</option>
+            </select>
+          </div>
+          <div><label>Status</label>
+            <select name="status">
+              <option>To Do</option>
+              <option>In Progress</option>
+              <option>Done</option>
+            </select>
+          </div>
+          <div><label>Due date</label><input type="date" name="dueDate"></div>
+        </div>
+        <button class="btn" type="submit">Save task</button>
+      </form>
+    </div>
+    <div class="card">
+      <h3>Task List</h3>
+      <div class="list">
+        ${db.tasks.length ? db.tasks.map(t=>`
+          <div class="item">
+            <div class="item-top">
+              <div>
+                <div class="item-title">${escapeHtml(t.title)}</div>
+                <div class="muted">${escapeHtml(t.category)}${t.dueDate ? " · due " + dateText(t.dueDate): ""}</div>
+              </div>
+              <div class="actions">
+                <span class="pill">${escapeHtml(t.status)}</span>
+                <button class="btn secondary small" onclick="cycleTask('${t.id}')">Update status</button>
+                <button class="btn secondary small" onclick="deleteTask('${t.id}')">Delete</button>
+              </div>
+            </div>
+          </div>
+        `).join("") : `<div class="empty">No tasks added yet.</div>`}
+      </div>
+    </div>
+  `;
+  document.getElementById("taskForm").onsubmit = (e)=>{
+    e.preventDefault();
+    const f = new FormData(e.target);
+    db.tasks.unshift({id:uid(), title:f.get("title"), category:f.get("category"), status:f.get("status"), dueDate:f.get("dueDate")});
+    e.target.reset(); save();
+  };
+}
+function cycleTask(id){
+  const t = db.tasks.find(x=>x.id===id);
+  if(!t) return;
+  const order = ["To Do","In Progress","Done"];
+  t.status = order[(order.indexOf(t.status)+1)%order.length];
+  save();
+}
+function deleteTask(id){ db.tasks = db.tasks.filter(x=>x.id!==id); save(); }
+
+function renderConfig(){
+  const el = document.getElementById("config");
+  el.innerHTML = `
+    <div class="card">
+      <h2>Config</h2>
+      <div class="row">
+        <div><label>App name</label><input id="cfgAppName" value="${escapeHtml(db.config.appName||"Jacinta Life")}"></div>
+        <div><label>Currency</label>
+          <select id="cfgCurrency">
+            ${["AUD","USD","EUR","GBP","LBP"].map(c=>`<option ${db.config.currency===c?"selected":""}>${c}</option>`).join("")}
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div><label>Next pay date</label><input id="cfgPayDate" type="date" value="${escapeHtml(db.config.nextPayDate||"")}"></div>
+        <div><label>Home task filter</label>
+          <select id="cfgTaskFilter">
+            ${["All","Personal","Travel","Surgery","Finance","Errands","Home"].map(v=>`<option ${db.config.taskFilter===v?"selected":""}>${v}</option>`).join("")}
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div><label>Travel dashboard filter</label>
+          <select id="cfgTravelFilter">
+            ${["All","Upcoming","Past","Planned"].map(v=>`<option ${db.config.travelStatusFilter===v?"selected":""}>${v}</option>`).join("")}
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div><label><input id="cfgShowTravel" type="checkbox" ${db.config.showTravelOnHome ? "checked":""}> Show travel card on Home</label></div>
+        <div><label><input id="cfgShowSurgery" type="checkbox" ${db.config.showSurgeryOnHome ? "checked":""}> Show surgery card on Home</label></div>
+        <div><label><input id="cfgShowFinance" type="checkbox" ${db.config.showFinanceOnHome ? "checked":""}> Show finance card on Home</label></div>
+        <div><label><input id="cfgShowLeave" type="checkbox" ${db.config.showLeaveOnHome ? "checked":""}> Show leave card on Home</label></div>
+      </div>
+
+      <div class="actions" style="margin-top:12px">
+        <button class="btn" onclick="saveConfig()">Save config</button>
+        <button class="btn secondary" onclick="loadSampleData()">Load sample data</button>
+        <button class="btn secondary" onclick="exportData()">Export backup</button>
+      </div>
+      <div class="helper">This app stores your data locally in your browser on your device.</div>
+    </div>
+
+    <div class="card">
+      <h3>Import Backup</h3>
+      <input type="file" id="importFile" accept=".json">
+      <button class="btn" onclick="importData()" style="margin-top:10px">Import data</button>
+    </div>
+  `;
+}
+function saveConfig(){
+  db.config.appName = document.getElementById("cfgAppName").value || "Jacinta Life";
+  db.config.currency = document.getElementById("cfgCurrency").value || "AUD";
+  db.config.nextPayDate = document.getElementById("cfgPayDate").value;
+  db.config.taskFilter = document.getElementById("cfgTaskFilter").value;
+  db.config.travelStatusFilter = document.getElementById("cfgTravelFilter").value;
+  db.config.showTravelOnHome = document.getElementById("cfgShowTravel").checked;
+  db.config.showSurgeryOnHome = document.getElementById("cfgShowSurgery").checked;
+  db.config.showFinanceOnHome = document.getElementById("cfgShowFinance").checked;
+  db.config.showLeaveOnHome = document.getElementById("cfgShowLeave").checked;
+  document.querySelector("header h1").textContent = db.config.appName;
+  save();
+}
+function loadSampleData(){
+  if(!confirm("Load sample data? This will replace current data.")) return;
+  db = structuredClone(defaultData);
+  db.config.nextPayDate = new Date(Date.now()+5*24*60*60*1000).toISOString().slice(0,10);
+  db.trips = [{
+    id:uid(), name:"France Trip", destinations:"Paris, Nice", startDate:new Date(Date.now()+42*24*60*60*1000).toISOString().slice(0,10),
+    endDate:new Date(Date.now()+54*24*60*60*1000).toISOString().slice(0,10), budget:8000, saved:5200, hotels:"Hotel Chavanel, Nice hotel",
+    mustdos:"Louvre, Versailles, Monaco", notes:"Track trains, hotels, tickets and daily plans here."
+  }];
+  db.surgery = {
+    surgeryDate:new Date(Date.now()+60*24*60*60*1000).toISOString().slice(0,10),
+    notes:"Recovery checklist and paperwork.",
+    tasks:[{id:uid(), title:"Buy recovery garments", done:false},{id:uid(), title:"Organise transport home", done:true}],
+    docs:[{id:uid(), name:"Hospital admission paperwork", location:"Files / Surgery folder", notes:"Check signed copy"}]
+  };
+  db.finance.entries = [
+    {id:uid(), date:new Date().toISOString().slice(0,10), type:"Income", category:"Salary", amount:3200, notes:"Fortnight pay"},
+    {id:uid(), date:new Date().toISOString().slice(0,10), type:"Expense", category:"Groceries", amount:180, notes:""},
+    {id:uid(), date:new Date().toISOString().slice(0,10), type:"Saving", category:"Travel fund", amount:600, notes:""}
+  ];
+  db.leave = {annualHours:46.5, personalHours:18, notes:""};
+  db.docs = [{id:uid(), folder:"Travel", name:"Passport copy", location:"Files / Travel", notes:""}];
+  db.tasks = [
+    {id:uid(), title:"Download train tickets", category:"Travel", status:"To Do", dueDate:""},
+    {id:uid(), title:"Pay electricity bill", category:"Finance", status:"In Progress", dueDate:""},
+    {id:uid(), title:"Buy travel adaptor", category:"Errands", status:"To Do", dueDate:""}
+  ];
+  save();
+}
+function exportData(){
+  const blob = new Blob([JSON.stringify(db,null,2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "jacinta-life-backup.json";
+  a.click();
+}
+function importData(){
+  const file = document.getElementById("importFile").files[0];
+  if(!file) return alert("Choose a backup file first.");
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    try{
+      db = Object.assign(structuredClone(defaultData), JSON.parse(reader.result));
+      save();
+      alert("Backup imported.");
+    }catch(e){
+      alert("That file could not be imported.");
+    }
+  };
+  reader.readAsText(file);
+}
+
+function renderAll(){
+  document.querySelector("header h1").textContent = db.config.appName || "Jacinta Life";
+  renderHome();
+  renderTravel();
+  renderSurgery();
+  renderFinance();
+  renderLeave();
+  renderDocuments();
+  renderTasks();
+  renderConfig();
+}
+
+buildNav();
+renderAll();
+</script>
+</body>
+</html>
